@@ -7,6 +7,14 @@ Predicting NBA MVP voting from player and team stats: scraped from scratch, clea
 | **2025** | Shai Gilgeous-Alexander | Shai Gilgeous-Alexander ✅ | **4 / 5** (top 4 in the exact order) |
 | **2026** | Shai Gilgeous-Alexander | Shai Gilgeous-Alexander ✅ | **4 / 5** (top 2 in the exact order) |
 
+| | Before | **Now** |
+|---|---|---|
+| 2015–2024 validation MSE | 0.00123 | **0.00060** |
+| 2025 test R² / RMSE | 0.93 / 0.0144 | **0.97 / 0.0089** |
+| 2026 test R² / RMSE | 0.78 / 0.0253 | **0.80 / 0.0242** |
+
+Ranking players against each other within a season, and adding MVP voting history, **cut the validation error in half** (MSE 0.00123 → 0.00060 over ten seasons, 2015–2024) and lowered the error on both unseen test seasons.
+
 The model reliably finds the top contenders, but it underrates players whose case rests on defense or advanced stats (see [Limitations](#limitations--future-work)).
 
 ![2025 results](images/results_2025.png)
@@ -32,9 +40,14 @@ The model predicts every player's vote share from that season's stats; the playe
 
 **Data.** 35 seasons (1991–2025): per-game box-score stats (points, rebounds, assists, shooting, ...) and team record (wins, win %, point differential).
 
-**Features.** 41 features: the raw stats plus **era-normalized** versions (each stat ÷ that season's league average), since 25 points per game means more in a low-scoring era. Columns that contain the answer (`Pts Won`, `Pts Max`, and the site's `Awards` column, which literally says `MVP-1`) are excluded.
+**Features.** 60 features, built in [`features.py`](features.py):
+- the raw stats plus **era-normalized** versions (each stat ÷ that season's league average), since 25 points per game means more in a low-scoring era;
+- **standing within the season**: ranks for scoring, rebounds, assists, team record and overall production, because voters compare players with each other. The rank of production × team win % is the most important feature by far;
+- **voting history** from earlier seasons only: past vote shares and number of MVPs.
 
-**Model.** A LightGBM regressor with small, regularized trees. Hyperparameters come from `tune_hyperparameters.py`: a random search of 40 settings, each scored by training on all earlier seasons and predicting one season, for every season from 2015 to 2024. The 2025 and 2026 seasons are never used for tuning (`best_params.json`).
+ Columns that contain the answer (`Pts Won`, `Pts Max`, and the site's `Awards` column, which literally says `MVP-1`) are excluded.
+
+**Model.** A LightGBM regressor with small, regularized trees. Hyperparameters come from `tune_hyperparameters.py`: a random search of 20 settings, each scored by training on all earlier seasons and predicting one season, for every season from 2015 to 2024. The 2025 and 2026 seasons are never used for tuning (`best_params.json`).
 
 **Validation.** Split by season, not randomly: a random split would train on future seasons and break up each season's MVP race.
 - Train on 1991–2024, test on **2025**.
@@ -46,14 +59,14 @@ The model predicts every player's vote share from that season's stats; the playe
 
 | Player | Predicted share | Actual share | Predicted rank | Actual rank |
 |---|---|---|---|---|
-| Shai Gilgeous-Alexander | 0.860 | 0.913 | 1 | 1 |
-| Nikola Jokić | 0.602 | 0.787 | 2 | 2 |
-| Giannis Antetokounmpo | 0.365 | 0.470 | 3 | 3 |
-| Jayson Tatum | 0.197 | 0.311 | 4 | 4 |
-| Trae Young | 0.109 | 0.000 | 5 | 26 |
-| Donovan Mitchell | 0.086 | 0.074 | 6 | 5 |
+| Shai Gilgeous-Alexander | 1.014 | 0.913 | 1 | 1 |
+| Nikola Jokić | 0.783 | 0.787 | 2 | 2 |
+| Giannis Antetokounmpo | 0.468 | 0.470 | 3 | 3 |
+| Jayson Tatum | 0.205 | 0.311 | 4 | 4 |
+| Jalen Williams | 0.104 | 0.000 | 5 | 38 |
+| Donovan Mitchell | 0.094 | 0.074 | 6 | 5 |
 
-R² = 0.93, RMSE = 0.014. The model misses one of the real top 5: it ranks Trae Young 5th and Donovan Mitchell 6th. The loss curve shows train and test loss falling together, with no overfitting:
+R² = 0.97, RMSE = 0.009. The model misses one of the real top 5: it ranks Jalen Williams 5th and Donovan Mitchell 6th. The loss curve shows train and test loss falling together, with no overfitting:
 
 <img src="images/loss_curve.png" width="550">
 
@@ -61,16 +74,16 @@ R² = 0.93, RMSE = 0.014. The model misses one of the real top 5: it ranks Trae 
 
 | Player | Predicted share | Actual share | Predicted rank | Actual rank |
 |---|---|---|---|---|
-| Shai Gilgeous-Alexander | 0.738 | 0.939 | 1 | 1 |
-| Nikola Jokić | 0.577 | 0.634 | 2 | 2 |
-| Luka Dončić | 0.481 | 0.250 | 3 | 4 |
-| Jaylen Brown | 0.343 | 0.089 | 4 | 6 |
-| Cade Cunningham | 0.289 | 0.117 | 5 | 5 |
-| Victor Wembanyama | 0.189 | 0.569 | 6 | 3 |
+| Shai Gilgeous-Alexander | 0.918 | 0.939 | 1 | 1 |
+| Nikola Jokić | 0.855 | 0.634 | 2 | 2 |
+| Luka Dončić | 0.559 | 0.250 | 3 | 4 |
+| Victor Wembanyama | 0.179 | 0.569 | 4 | 3 |
+| Jamal Murray | 0.154 | 0.000 | 5 | 18 |
+| Cade Cunningham | 0.132 | 0.117 | 6 | 5 |
 
 ![2026 results](images/results_2026.png)
 
-The model gets the MVP and the top two right. Its one miss is Wembanyama (predicted 0.19, actual 0.57, ranked 6th by the model but 3rd in the vote), and Jaylen Brown is the false alarm (predicted 4th, finished 6th). Across all players in the 2026 table: R² = 0.78, RMSE = 0.025.
+The model gets the MVP and the top two right. Its one top-5 miss is Cade Cunningham (6th in the model, 5th in the vote), with Jamal Murray as the false alarm. The largest error is still Wembanyama's vote share (predicted 0.18, actual 0.57). Across all players in the 2026 table: R² = 0.80, RMSE = 0.024.
 
 ## What I learned / issues found
 
@@ -78,6 +91,7 @@ The model gets the MVP and the top two right. Its one miss is Wembanyama (predic
 - **Encoding bugs break joins.** MVP pages decoded as Latin-1 turned `Jokić` into `JokiÄ`, so Jokić's MVP seasons had no stats. Filling missing values with 0 would have taught the model that MVPs score 0 points.
 - **Leakage hides in plain sight.** The player table's `Awards` column contains `MVP-1`.
 - **Tune on seasons you do not test on.** The first version used hard-coded hyperparameters with no tuning code, so they could have been chosen while looking at 2025. Re-tuning with rolling validation on 1991–2024 only moved the 2025 top-5 result from 5/5 to 4/5, which is the number to trust.
+- **Relative beats absolute.** Season ranks lowered the error in 9 of 10 validation seasons; raw stats alone cannot say who is *the best this year*.
 
 ## Limitations & future work
 
@@ -108,6 +122,7 @@ On macOS, LightGBM needs OpenMP: `brew install libomp`.
 ├── 03_machine_learning.ipynb
 ├── 04_test_2026_season.ipynb
 ├── tune_hyperparameters.py  # hyperparameter search on 1991–2024
+├── features.py              # features shared by tuning, training and the 2026 test
 ├── best_params.json         # its output, loaded by notebook 03
 ├── mvps.csv                 # MVP voting, 1991–2025
 ├── players.csv              # player per-game stats, 1991–2025
