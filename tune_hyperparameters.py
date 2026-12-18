@@ -12,19 +12,18 @@ import json
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed
 from sklearn.metrics import mean_squared_error
 
+from features import add_features
+
 SEED = 42
-N_TRIALS = 40
+N_TRIALS = 20
 VALIDATION_SEASONS = range(2015, 2025)
 
-stats = pd.read_csv("player_mvp_stats.csv").fillna(0)
-for col in ["PTS", "AST", "TRB", "STL", "BLK", "W/L%", "MP", "FG%"]:
-    stats[f"{col}_R"] = stats[col] / stats.groupby("Year")[col].transform("mean")
+stats, predictors = add_features(pd.read_csv("player_mvp_stats.csv").fillna(0))
 
 target = "Share"
-not_features = ["Player", "Team", "Pos", "Year", "Pts Won", "Pts Max", "Share"]
-predictors = [c for c in stats.columns if c not in not_features]
 dev = stats[stats["Year"] <= 2024]
 
 rng = np.random.default_rng(SEED)
@@ -42,15 +41,17 @@ def sample_params():
     }
 
 
+def score_season(params, year):
+    train, val = dev[dev["Year"] < year], dev[dev["Year"] == year]
+    model = lgb.LGBMRegressor(**params, random_state=SEED, n_jobs=1, verbose=-1)
+    pred = model.fit(train[predictors], train[target]).predict(val[predictors])
+    mse = mean_squared_error(val[target], pred)
+    return mse, val[target].iloc[int(np.argmax(pred))] == val[target].max()
+
+
 def score(params):
-    mses, hits = [], []
-    for year in VALIDATION_SEASONS:
-        train, val = dev[dev["Year"] < year], dev[dev["Year"] == year]
-        model = lgb.LGBMRegressor(**params, random_state=SEED, verbose=-1)
-        model.fit(train[predictors], train[target])
-        pred = model.predict(val[predictors])
-        mses.append(mean_squared_error(val[target], pred))
-        hits.append(val[target].iloc[int(np.argmax(pred))] == val[target].max())
+    per_season = Parallel(n_jobs=-1)(delayed(score_season)(params, y) for y in VALIDATION_SEASONS)
+    mses, hits = zip(*per_season)
     return float(np.mean(mses)), float(np.mean(hits))
 
 
