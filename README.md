@@ -30,17 +30,17 @@ The model predicts every player's vote share from that season's stats; the playe
 
 | Notebook | What it does |
 |---|---|
-| [`01_web_scraping.ipynb`](01_web_scraping.ipynb) | Downloads MVP voting, player per-game stats and team standings for 1991–2025 from basketball-reference.com (rate-limited, cached as raw HTML) |
-| [`02_data_cleaning.ipynb`](02_data_cleaning.ipynb) | Merges the three tables into one row per player-season (16,377 rows), fixes data issues, explores the data |
-| [`tune_hyperparameters.py`](tune_hyperparameters.py) | Picks LightGBM hyperparameters with rolling validation on 1991–2024 only; writes `best_params.json` |
-| [`03_machine_learning.ipynb`](03_machine_learning.ipynb) | Feature engineering, LightGBM training, evaluation on 2025, saves the final model |
-| [`04_test_2026_season.ipynb`](04_test_2026_season.ipynb) | Scrapes and cleans the 2026 season, loads the saved model, evaluates on 2026 |
+| [`01_web_scraping.ipynb`](notebooks/01_web_scraping.ipynb) | Downloads MVP voting, player per-game stats and team standings for 1991–2025 from basketball-reference.com (rate-limited, cached as raw HTML) |
+| [`02_data_cleaning.ipynb`](notebooks/02_data_cleaning.ipynb) | Merges the three tables into one row per player-season (16,377 rows), fixes data issues, explores the data |
+| [`tune_hyperparameters.py`](src/tune_hyperparameters.py) | Picks LightGBM hyperparameters with rolling validation on 1991–2024 only; writes `best_params.json` |
+| [`03_machine_learning.ipynb`](notebooks/03_machine_learning.ipynb) | Feature engineering, LightGBM training, evaluation on 2025, saves the final model |
+| [`04_test_2026_season.ipynb`](notebooks/04_test_2026_season.ipynb) | Scrapes and cleans the 2026 season, loads the saved model, evaluates on 2026 |
 
 ## Approach
 
 **Data.** 35 seasons (1991–2025): per-game box-score stats (points, rebounds, assists, shooting, ...) and team record (wins, win %, point differential).
 
-**Features.** 60 features, built in [`features.py`](features.py):
+**Features.** 60 features, built in [`features.py`](src/features.py):
 - the raw stats plus **era-normalized** versions (each stat ÷ that season's league average), since 25 points per game means more in a low-scoring era;
 - **standing within the season**: ranks for scoring, rebounds, assists, team record and overall production, because voters compare players with each other. The rank of production × team win % is the most important feature by far;
 - **voting history** from earlier seasons only: past vote shares and number of MVPs.
@@ -106,7 +106,7 @@ The model gets the MVP and the top two right. Its one top-5 miss is Cade Cunning
 git clone https://github.com/omshivbhosale/nba-mvp-prediction.git
 cd nba-mvp-prediction
 pip install -r requirements.txt
-jupyter nbconvert --to notebook --execute --inplace 03_machine_learning.ipynb   # or open the notebooks in Jupyter / VS Code
+jupyter nbconvert --to notebook --execute --inplace notebooks/03_machine_learning.ipynb   # or open the notebooks in Jupyter / VS Code
 ```
 
 Run the notebooks in order. The processed CSVs and the trained model (`mvp_model.joblib`) are included, so you can start directly at `03_machine_learning.ipynb`.
@@ -117,27 +117,35 @@ On macOS, LightGBM needs OpenMP: `brew install libomp`.
 ## Project structure
 
 ```
-├── 01_web_scraping.ipynb
-├── 02_data_cleaning.ipynb
-├── 03_machine_learning.ipynb
-├── 04_test_2026_season.ipynb
-├── tune_hyperparameters.py  # hyperparameter search on 1991–2024
-├── features.py              # features shared by tuning, training and the 2026 test
-├── best_params.json         # its output, loaded by notebook 03
-├── mvps.csv                 # MVP voting, 1991–2025
-├── players.csv              # player per-game stats, 1991–2025
-├── teams.csv                # team standings, 1991–2025
-├── nicknames.txt            # team abbreviation -> full name
-├── player_mvp_stats.csv     # cleaned, merged dataset (16,377 player-seasons)
-├── mvp_model.joblib         # final LightGBM model + feature list
-├── images/                  # charts used in this README
+├── notebooks/
+│   ├── 01_web_scraping.ipynb
+│   ├── 02_data_cleaning.ipynb
+│   ├── 03_machine_learning.ipynb
+│   └── 04_test_2026_season.ipynb
+├── src/
+│   ├── features.py              # features shared by tuning, training and the 2026 test
+│   └── tune_hyperparameters.py  # hyperparameter search on 1991–2024
+├── data/
+│   ├── mvps.csv                 # MVP voting, 1991–2025
+│   ├── players.csv              # player per-game stats, 1991–2025
+│   ├── teams.csv                # team standings, 1991–2025
+│   ├── nicknames.txt            # team abbreviation -> full name
+│   └── player_mvp_stats.csv     # cleaned, merged dataset (16,377 player-seasons)
+├── models/
+│   ├── best_params.json         # output of the hyperparameter search, used by notebook 03
+│   └── mvp_model.joblib         # final LightGBM model + feature list
+├── images/                      # charts used in this README
 └── requirements.txt
 ```
 
-Raw HTML pages (`mvp/`, `player/`, `team/`, `data_2026/`) are not committed; notebook 01 recreates them.
+Raw HTML pages (`data/html/`) are not committed; notebook 01 recreates them.
 
 ## Data source
 
 All data comes from [Basketball Reference](https://www.basketball-reference.com) (Sports Reference LLC) and is used for educational purposes. Please respect their [bot traffic](https://www.sports-reference.com/bot-traffic.html) and [data use](https://www.sports-reference.com/data_use.html) policies if you re-scrape.
 
 Based on Dataquest's [Web Scraping NBA Stats With Python](https://www.youtube.com/watch?v=JGQGd-oa0l4) tutorial, extended with data-quality fixes, era-normalized features, a LightGBM model, and tests on the unseen 2025 and 2026 seasons.
+
+## License
+
+The code is under the [MIT License](LICENSE). The data belongs to its source.

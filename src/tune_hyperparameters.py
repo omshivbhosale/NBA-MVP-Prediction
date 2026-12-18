@@ -4,10 +4,11 @@ Rolling-origin validation: for each validation season from 2015 to 2024, train o
 earlier seasons and score on that season. The 2025 and 2026 seasons are never touched,
 so they remain clean test seasons.
 
-Run from the repository root:  python tune_hyperparameters.py
-Writes: best_params.json
+Run from the repository root:  python src/tune_hyperparameters.py
+Writes: models/best_params.json
 """
 import json
+from pathlib import Path
 
 import lightgbm as lgb
 import numpy as np
@@ -17,11 +18,12 @@ from sklearn.metrics import mean_squared_error
 
 from features import add_features
 
+ROOT = Path(__file__).resolve().parents[1]
 SEED = 42
 N_TRIALS = 20
 VALIDATION_SEASONS = range(2015, 2025)
 
-stats, predictors = add_features(pd.read_csv("player_mvp_stats.csv").fillna(0))
+stats, predictors = add_features(pd.read_csv(ROOT / "data" / "player_mvp_stats.csv").fillna(0))
 
 target = "Share"
 dev = stats[stats["Year"] <= 2024]
@@ -64,7 +66,7 @@ for i in range(N_TRIALS):
 
 best = min(results, key=lambda r: r["cv_mse"])
 print("\nBest:", json.dumps(best, indent=2))
-with open("best_params.json", "w") as f:
+with open(ROOT / "models" / "best_params.json", "w") as f:
     json.dump({"params": best["params"], "cv_mse": best["cv_mse"],
                "mvp_hit_rate": best["mvp_hit_rate"],
                "validation_seasons": [min(VALIDATION_SEASONS), max(VALIDATION_SEASONS)]}, f, indent=2)
